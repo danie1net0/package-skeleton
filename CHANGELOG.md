@@ -1,3 +1,15 @@
+# [1.1.0](https://github.com/danie1net0/package-skeleton/compare/v1.0.0...v1.1.0) (2026-03-29)
+
+
+### Bug Fixes
+
+* update configure.php for new quality tools ([96a3e5e](https://github.com/danie1net0/package-skeleton/commit/96a3e5e630eb55be1720101a463b8cc2ecbb790f))
+
+
+### Features
+
+* add test:coverage:report script for HTML coverage report ([cae57a3](https://github.com/danie1net0/package-skeleton/commit/cae57a3683c41fe30d4361e0df31c7807fbafaa5))
+
 # 1.0.0 (2025-12-27)
 
 
