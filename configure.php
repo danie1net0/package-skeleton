@@ -130,6 +130,32 @@ function remove_composer_script_item($scriptName, $itemToRemove): void
     save_json(__DIR__ . '/composer.json', $data);
 }
 
+function remove_empty_composer_script(string $scriptName): void
+{
+    $data = json_decode(file_get_contents(__DIR__ . '/composer.json'), true);
+
+    if (($data['scripts'][$scriptName] ?? null) !== []) {
+        return;
+    }
+
+    remove_composer_script($scriptName);
+}
+
+function reset_changelog(string $packageName): void
+{
+    $lines = [];
+    $lines[] = '# Changelog';
+    $lines[] = '';
+    $lines[] = "All notable changes to `{$packageName}` will be documented in this file.";
+
+    file_put_contents(__DIR__ . '/CHANGELOG.md', implode("\n", $lines) . "\n");
+}
+
+function rename_class_file(string $file, string $className): void
+{
+    rename($file, dirname($file) . DIRECTORY_SEPARATOR . str_replace('Skeleton', $className, basename($file)));
+}
+
 function remove_readme_paragraphs(string $file): void
 {
     $contents = file_get_contents($file);
@@ -291,7 +317,6 @@ $packageSlugWithoutPrefix = remove_prefix('laravel-', $packageSlug);
 
 $className = title_case($packageName);
 $className = ask('Class name', $className);
-$variableName = lcfirst($className);
 $description = ask('Package description', "This is my package {$packageSlug}");
 
 $usePhpStan = confirm('Enable PhpStan?', true);
@@ -334,30 +359,34 @@ foreach ($files as $file) {
         ':vendor_slug' => $vendorSlug,
         'VendorName' => $vendorNamespace,
         ':package_name' => $packageName,
-        ':package_slug' => $packageSlug,
         ':package_slug_without_prefix' => $packageSlugWithoutPrefix,
+        ':package_slug' => $packageSlug,
         'Skeleton' => $className,
         'skeleton' => $packageSlug,
-        'migration_table_name' => title_snake($packageSlug),
-        'variable' => $variableName,
+        'migration_table_name' => title_snake($packageSlugWithoutPrefix),
         ':package_description' => $description,
     ]);
 
     match (true) {
-        str_contains($file, determineSeparator('src/Skeleton.php')) => rename($file, determineSeparator('./src/' . $className . '.php')),
-        str_contains($file, determineSeparator('src/SkeletonServiceProvider.php')) => rename($file, determineSeparator('./src/' . $className . 'ServiceProvider.php')),
-        str_contains($file, determineSeparator('src/Facades/Skeleton.php')) => rename($file, determineSeparator('./src/Facades/' . $className . '.php')),
-        str_contains($file, determineSeparator('src/Commands/SkeletonCommand.php')) => rename($file, determineSeparator('./src/Commands/' . $className . 'Command.php')),
+        str_contains(basename($file), 'Skeleton') => rename_class_file($file, $className),
         str_contains($file, determineSeparator('database/migrations/create_skeleton_table.php.stub')) => rename($file, determineSeparator('./database/migrations/create_' . title_snake($packageSlugWithoutPrefix) . '_table.php.stub')),
         str_contains($file, determineSeparator('config/skeleton.php')) => rename($file, determineSeparator('./config/' . $packageSlugWithoutPrefix . '.php')),
-        str_contains($file, 'README.md') => remove_readme_paragraphs($file),
+        str_starts_with(basename($file), 'README') => remove_readme_paragraphs($file),
         default => [],
     };
 }
 
+reset_changelog($packageName);
+safeUnlink(__DIR__ . '/.github/workflows/test-configure.yml');
+
 if (! $useLaravelPint) {
     safeUnlink(__DIR__ . '/.github/workflows/fix-php-code-style-issues.yml');
     safeUnlink(__DIR__ . '/pint.json');
+    remove_composer_deps(['laravel/pint']);
+    remove_composer_script('lint');
+    remove_composer_script('lint:fix');
+    remove_composer_script_item('check', '@lint');
+    remove_composer_script_item('format', '@lint:fix');
 }
 
 if (! $usePhpStan) {
@@ -372,7 +401,8 @@ if (! $usePhpStan) {
         'larastan/larastan',
     ]);
 
-    remove_composer_script('phpstan');
+    remove_composer_script('analyse');
+    remove_composer_script_item('check', '@analyse');
 }
 
 if (! $useDependabot) {
@@ -407,6 +437,8 @@ if (! $useSemanticRelease) {
     remove_composer_script('prettier:fix');
     remove_composer_script_item('format', '@prettier:fix');
 }
+
+remove_empty_composer_script('format');
 
 confirm('Execute `composer install` and run tests?') && run('composer install && composer test');
 
