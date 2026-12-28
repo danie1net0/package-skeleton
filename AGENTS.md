@@ -4,7 +4,8 @@ Pacote Laravel público, compatível com as versões do PHP e do Laravel declara
 
 ## Checagem
 
-- `composer check` precisa passar antes de todo push. Ele roda o lint, a análise estática, a cobertura e a mutação.
+- `composer check` precisa passar antes de todo push. Ele roda o lint, a análise estática, o Rector, a cobertura e
+  a mutação.
 - Cobertura de linhas e branches em 100%, medida com o Sonda (`composer test:coverage`).
 - Nenhum mutante sobrevivente (`composer test:mutation`, que exige PCOV ou Xdebug).
 
