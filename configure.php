@@ -85,7 +85,7 @@ function remove_prefix(string $prefix, string $content): string
 function save_json(string $file, array $data): void
 {
     $json = json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
-    $json = preg_replace_callback('/^( +)/m', fn ($m) => str_repeat(' ', mb_strlen($m[1]) / 2), $json);
+    $json = preg_replace_callback('/^( +)/m', fn ($matches) => str_repeat(' ', mb_strlen($matches[1]) / 2), $json);
     file_put_contents($file, $json . "\n");
 }
 
@@ -207,7 +207,7 @@ function getGitHubApiEndpoint(string $endpoint): ?stdClass
         if ($statusCode === 200) {
             return json_decode($response);
         }
-    } catch (Exception $e) {
+    } catch (Exception) {
         // ignore
     }
 
@@ -224,11 +224,12 @@ function searchCommitsForGitHubUsername(): string
         $line = mb_trim($line);
         [$name, $email] = explode(':', $line) + [null, null];
 
-        return [
-            'name' => $name,
-            'email' => $email,
-            'isMatch' => mb_strtolower($name) === $authorName && ! str_contains($name, '[bot]'),
-        ];
+        $committer = [];
+        $committer['name'] = $name;
+        $committer['email'] = $email;
+        $committer['isMatch'] = mb_strtolower($name) === $authorName && ! str_contains($name, '[bot]');
+
+        return $committer;
     }, $committersLines), fn ($item) => $item['isMatch']);
 
     if (empty($committers)) {
@@ -246,7 +247,7 @@ function guessGitHubUsernameUsingCli()
         if (preg_match('/ogged in to github\.com as ([a-zA-Z-_]+).+/', shell_exec('gh auth status -h github.com 2>&1'), $matches)) {
             return $matches[1];
         }
-    } catch (Exception $e) {
+    } catch (Exception) {
         // ignore
     }
 
