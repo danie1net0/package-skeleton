@@ -1,0 +1,51 @@
+name: test-configure
+
+# Only for the template repository: configure.php deletes this file from generated packages.
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  configure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        tools: [ 'y', 'n' ]
+
+    name: configure (optional tools - ${{ matrix.tools }})
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          coverage: pcov
+
+      - name: Configure the package
+        env:
+          TOOLS: ${{ matrix.tools }}
+        run: |
+          {
+            printf '%s\n' 'Test Author' 'test@example.com' 'test-user' 'Acme' 'acme' 'Acme' 'laravel-demo' 'LaravelDemo' 'Demo package'
+            printf "$TOOLS\n%.0s" 1 2 3 4 5 6
+            printf '%s\n' 'y' 'n' 'y'
+          } | php configure.php
+
+      - name: Look for placeholders left behind
+        run: |
+          if grep -rnE ':(vendor|package|author)_|VendorName|[Ss]keleton|migration_table_name' . --exclude-dir=.git; then
+            exit 1
+          fi
+
+      - name: Install composer dependencies
+        run: composer install --no-interaction --no-progress
+
+      - name: Check the generated package
+        run: composer check

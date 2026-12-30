@@ -1,3 +1,10 @@
+# [1.2.0](https://github.com/danie1net0/package-skeleton/compare/v1.1.0...v1.2.0) (2026-12-28)
+
+
+### Features
+
+* generate packages that pass their own checks ([e807262](https://github.com/danie1net0/package-skeleton/commit/e807262fe7581356ab19bebeb2959782422e8633))
+
 # [1.1.0](https://github.com/danie1net0/package-skeleton/compare/v1.0.0...v1.1.0) (2026-03-29)
 
 
