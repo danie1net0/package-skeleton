@@ -15,6 +15,8 @@ Pacote Laravel público, compatível com as versões do PHP e do Laravel declara
   `#[Signature]`, ficam de fora enquanto o pacote aceitar versões anteriores.
 - Toda classe tem teste próprio, em `tests/`, no mesmo caminho que ela tem em `src/`.
 - Sem `else`, sem `if` aninhado e sem nome abreviado.
+- Array montado dentro de método nunca é devolvido como literal: declarar vazio e compor por atribuição
+  (`$items[] = ...` ou `$map['key'] = ...`). Arquivos de config e de lang seguem como literal.
 
 ## Idioma
 

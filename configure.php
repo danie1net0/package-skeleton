@@ -85,7 +85,7 @@ function remove_prefix(string $prefix, string $content): string
 function save_json(string $file, array $data): void
 {
     $json = json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
-    $json = preg_replace_callback('/^( +)/m', fn ($matches) => str_repeat(' ', mb_strlen($matches[1]) / 2), $json);
+    $json = preg_replace_callback('/^( +)/m', fn ($matches) => str_repeat(' ', intdiv(mb_strlen($matches[1]), 2)), $json);
     file_put_contents($file, $json . "\n");
 }
 
