@@ -82,6 +82,13 @@ function remove_prefix(string $prefix, string $content): string
     return $content;
 }
 
+function save_json(string $file, array $data): void
+{
+    $json = json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    $json = preg_replace_callback('/^( +)/m', fn ($matches) => str_repeat(' ', intdiv(mb_strlen($matches[1]), 2)), $json);
+    file_put_contents($file, $json . "\n");
+}
+
 function remove_composer_deps(array $names): void
 {
     $data = json_decode(file_get_contents(__DIR__ . '/composer.json'), true);
@@ -92,7 +99,7 @@ function remove_composer_deps(array $names): void
         }
     }
 
-    file_put_contents(__DIR__ . '/composer.json', json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
+    save_json(__DIR__ . '/composer.json', $data);
 }
 
 function remove_composer_script($scriptName): void
@@ -106,7 +113,47 @@ function remove_composer_script($scriptName): void
         }
     }
 
-    file_put_contents(__DIR__ . '/composer.json', json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
+    save_json(__DIR__ . '/composer.json', $data);
+}
+
+function remove_composer_script_item($scriptName, $itemToRemove): void
+{
+    $data = json_decode(file_get_contents(__DIR__ . '/composer.json'), true);
+
+    if (isset($data['scripts'][$scriptName]) && is_array($data['scripts'][$scriptName])) {
+        $data['scripts'][$scriptName] = array_values(array_filter(
+            $data['scripts'][$scriptName],
+            fn ($item) => $item !== $itemToRemove
+        ));
+    }
+
+    save_json(__DIR__ . '/composer.json', $data);
+}
+
+function remove_empty_composer_script(string $scriptName): void
+{
+    $data = json_decode(file_get_contents(__DIR__ . '/composer.json'), true);
+
+    if (($data['scripts'][$scriptName] ?? null) !== []) {
+        return;
+    }
+
+    remove_composer_script($scriptName);
+}
+
+function reset_changelog(string $packageName): void
+{
+    $lines = [];
+    $lines[] = '# Changelog';
+    $lines[] = '';
+    $lines[] = "All notable changes to `{$packageName}` will be documented in this file.";
+
+    file_put_contents(__DIR__ . '/CHANGELOG.md', implode("\n", $lines) . "\n");
+}
+
+function rename_class_file(string $file, string $className): void
+{
+    rename($file, dirname($file) . DIRECTORY_SEPARATOR . str_replace('Skeleton', $className, basename($file)));
 }
 
 function remove_readme_paragraphs(string $file): void
@@ -157,12 +204,10 @@ function getGitHubApiEndpoint(string $endpoint): ?stdClass
         $response = curl_exec($curl);
         $statusCode = curl_getinfo($curl, CURLINFO_HTTP_CODE);
 
-        curl_close($curl);
-
         if ($statusCode === 200) {
             return json_decode($response);
         }
-    } catch (Exception $e) {
+    } catch (Exception) {
         // ignore
     }
 
@@ -179,11 +224,12 @@ function searchCommitsForGitHubUsername(): string
         $line = mb_trim($line);
         [$name, $email] = explode(':', $line) + [null, null];
 
-        return [
-            'name' => $name,
-            'email' => $email,
-            'isMatch' => mb_strtolower($name) === $authorName && ! str_contains($name, '[bot]'),
-        ];
+        $committer = [];
+        $committer['name'] = $name;
+        $committer['email'] = $email;
+        $committer['isMatch'] = mb_strtolower($name) === $authorName && ! str_contains($name, '[bot]');
+
+        return $committer;
     }, $committersLines), fn ($item) => $item['isMatch']);
 
     if (empty($committers)) {
@@ -201,7 +247,7 @@ function guessGitHubUsernameUsingCli()
         if (preg_match('/ogged in to github\.com as ([a-zA-Z-_]+).+/', shell_exec('gh auth status -h github.com 2>&1'), $matches)) {
             return $matches[1];
         }
-    } catch (Exception $e) {
+    } catch (Exception) {
         // ignore
     }
 
@@ -272,14 +318,14 @@ $packageSlugWithoutPrefix = remove_prefix('laravel-', $packageSlug);
 
 $className = title_case($packageName);
 $className = ask('Class name', $className);
-$variableName = lcfirst($className);
 $description = ask('Package description', "This is my package {$packageSlug}");
 
 $usePhpStan = confirm('Enable PhpStan?', true);
 $useLaravelPint = confirm('Enable Laravel Pint?', true);
+$useRector = confirm('Enable Rector?', true);
 $useDependabot = confirm('Enable Dependabot?', true);
 $useLaravelRay = confirm('Use Ray for debugging?', true);
-$useUpdateChangelogWorkflow = confirm('Use automatic changelog updater workflow?', true);
+$useSemanticRelease = confirm('Use semantic release?', true);
 
 writeln('------');
 writeln("Author     : {$authorName} ({$authorUsername}, {$authorEmail})");
@@ -290,10 +336,11 @@ writeln("Class name : {$className}");
 writeln('---');
 writeln('Packages & Utilities');
 writeln('Use Laravel/Pint     : ' . ($useLaravelPint ? 'yes' : 'no'));
+writeln('Use Rector           : ' . ($useRector ? 'yes' : 'no'));
 writeln('Use Larastan/PhpStan : ' . ($usePhpStan ? 'yes' : 'no'));
 writeln('Use Dependabot       : ' . ($useDependabot ? 'yes' : 'no'));
 writeln('Use Ray App          : ' . ($useLaravelRay ? 'yes' : 'no'));
-writeln('Use Auto-Changelog   : ' . ($useUpdateChangelogWorkflow ? 'yes' : 'no'));
+writeln('Use Semantic Release : ' . ($useSemanticRelease ? 'yes' : 'no'));
 writeln('------');
 
 writeln('This script will replace the above values in all relevant files in the project directory.');
@@ -313,30 +360,34 @@ foreach ($files as $file) {
         ':vendor_slug' => $vendorSlug,
         'VendorName' => $vendorNamespace,
         ':package_name' => $packageName,
-        ':package_slug' => $packageSlug,
         ':package_slug_without_prefix' => $packageSlugWithoutPrefix,
+        ':package_slug' => $packageSlug,
         'Skeleton' => $className,
         'skeleton' => $packageSlug,
-        'migration_table_name' => title_snake($packageSlug),
-        'variable' => $variableName,
+        'migration_table_name' => title_snake($packageSlugWithoutPrefix),
         ':package_description' => $description,
     ]);
 
     match (true) {
-        str_contains($file, determineSeparator('src/Skeleton.php')) => rename($file, determineSeparator('./src/' . $className . '.php')),
-        str_contains($file, determineSeparator('src/SkeletonServiceProvider.php')) => rename($file, determineSeparator('./src/' . $className . 'ServiceProvider.php')),
-        str_contains($file, determineSeparator('src/Facades/Skeleton.php')) => rename($file, determineSeparator('./src/Facades/' . $className . '.php')),
-        str_contains($file, determineSeparator('src/Commands/SkeletonCommand.php')) => rename($file, determineSeparator('./src/Commands/' . $className . 'Command.php')),
+        str_contains(basename($file), 'Skeleton') => rename_class_file($file, $className),
         str_contains($file, determineSeparator('database/migrations/create_skeleton_table.php.stub')) => rename($file, determineSeparator('./database/migrations/create_' . title_snake($packageSlugWithoutPrefix) . '_table.php.stub')),
         str_contains($file, determineSeparator('config/skeleton.php')) => rename($file, determineSeparator('./config/' . $packageSlugWithoutPrefix . '.php')),
-        str_contains($file, 'README.md') => remove_readme_paragraphs($file),
+        str_starts_with(basename($file), 'README') => remove_readme_paragraphs($file),
         default => [],
     };
 }
 
+reset_changelog($packageName);
+safeUnlink(__DIR__ . '/.github/workflows/test-configure.yml');
+
 if (! $useLaravelPint) {
     safeUnlink(__DIR__ . '/.github/workflows/fix-php-code-style-issues.yml');
     safeUnlink(__DIR__ . '/pint.json');
+    remove_composer_deps(['laravel/pint']);
+    remove_composer_script('lint');
+    remove_composer_script('lint:fix');
+    remove_composer_script_item('check', '@lint');
+    remove_composer_script_item('format', '@lint:fix');
 }
 
 if (! $usePhpStan) {
@@ -351,7 +402,8 @@ if (! $usePhpStan) {
         'larastan/larastan',
     ]);
 
-    remove_composer_script('phpstan');
+    remove_composer_script('analyse');
+    remove_composer_script_item('check', '@analyse');
 }
 
 if (! $useDependabot) {
@@ -363,9 +415,31 @@ if (! $useLaravelRay) {
     remove_composer_deps(['spatie/laravel-ray']);
 }
 
-if (! $useUpdateChangelogWorkflow) {
-    safeUnlink(__DIR__ . '/.github/workflows/update-changelog.yml');
+if (! $useRector) {
+    safeUnlink(__DIR__ . '/rector.php');
+    remove_composer_deps(['driftingly/rector-laravel']);
+    remove_composer_script('refactor');
+    remove_composer_script('refactor:dry');
+    remove_composer_script_item('check', '@refactor:dry');
+    remove_composer_script_item('format', '@refactor');
 }
+
+if (! $useSemanticRelease) {
+    safeUnlink(__DIR__ . '/.github/workflows/semantic-release.yml');
+    safeUnlink(__DIR__ . '/package.json');
+    safeUnlink(__DIR__ . '/.prettierrc');
+    safeUnlink(__DIR__ . '/commitlint.config.js');
+    safeUnlink(__DIR__ . '/.husky/common.sh');
+    safeUnlink(__DIR__ . '/.husky/pre-commit');
+    safeUnlink(__DIR__ . '/.husky/commit-msg');
+    safeUnlink(__DIR__ . '/.husky/pre-push');
+    @rmdir(__DIR__ . '/.husky');
+    remove_composer_script('prepare-husky');
+    remove_composer_script('prettier:fix');
+    remove_composer_script_item('format', '@prettier:fix');
+}
+
+remove_empty_composer_script('format');
 
 confirm('Execute `composer install` and run tests?') && run('composer install && composer test');
 

@@ -31,3 +31,15 @@ phpstan.neon
 testbench.yaml
 /docs
 /coverage
+
+# AI
+.junie
+.gemini
+.opencode
+.claude/settings.local.json
+.cursor
+.mcp.json
+boost.json
+.cursorrules
+opencode.json
+GEMINI.md
