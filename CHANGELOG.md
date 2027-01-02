@@ -1,3 +1,10 @@
+## [1.2.1](https://github.com/danie1net0/package-skeleton/compare/v1.2.0...v1.2.1) (2027-01-02)
+
+
+### Bug Fixes
+
+* keep package names that contain a placeholder ([aef6888](https://github.com/danie1net0/package-skeleton/commit/aef6888a8e7614b1267d2c9254b4d5f19c8613b1))
+
 # [1.2.0](https://github.com/danie1net0/package-skeleton/compare/v1.1.0...v1.2.0) (2026-12-28)
 
 
