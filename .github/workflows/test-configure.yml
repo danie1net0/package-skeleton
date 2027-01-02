@@ -16,8 +16,13 @@ jobs:
       fail-fast: false
       matrix:
         tools: [ 'y', 'n' ]
+        package: [ 'laravel-demo' ]
+        include:
+          # A package name that contains one of the placeholders
+          - tools: 'y'
+            package: 'laravel-skeleton-demo'
 
-    name: configure (optional tools - ${{ matrix.tools }})
+    name: configure (${{ matrix.package }}, optional tools - ${{ matrix.tools }})
 
     steps:
       - uses: actions/checkout@v6
@@ -31,14 +36,21 @@ jobs:
       - name: Configure the package
         env:
           TOOLS: ${{ matrix.tools }}
+          PACKAGE: ${{ matrix.package }}
         run: |
           {
-            printf '%s\n' 'Test Author' 'test@example.com' 'test-user' 'Acme' 'acme' 'Acme' 'laravel-demo' 'LaravelDemo' 'Demo package'
+            printf '%s\n' 'Test Author' 'test@example.com' 'test-user' 'Acme' 'acme' 'Acme' "$PACKAGE" '' 'Demo package'
             printf "$TOOLS\n%.0s" 1 2 3 4 5 6
             printf '%s\n' 'y' 'n' 'y'
           } | php configure.php
 
+      - name: Check the package name
+        env:
+          PACKAGE: ${{ matrix.package }}
+        run: test "$(jq -r .name composer.json)" = "acme/$PACKAGE"
+
       - name: Look for placeholders left behind
+        if: ${{ !contains(matrix.package, 'skeleton') }}
         run: |
           if grep -rnE ':(vendor|package|author)_|VendorName|[Ss]keleton|migration_table_name' . --exclude-dir=.git; then
             exit 1
